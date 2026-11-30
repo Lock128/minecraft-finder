@@ -476,6 +476,7 @@ jobs:
             --cache-control "no-cache, no-store, must-revalidate" \
             --metadata-directive REPLACE \
             --metadata "content-type=text/html,security-headers=enabled" \
+            --exclude "*.map" \
             --include "*.html" \
             --storage-class STANDARD
             
@@ -484,6 +485,7 @@ jobs:
             --cache-control "public, max-age=300" \
             --metadata-directive REPLACE \
             --metadata "content-type=application/json" \
+            --exclude "*.map" \
             --include "manifest.json" \
             --include "flutter_service_worker.js" \
             --storage-class STANDARD

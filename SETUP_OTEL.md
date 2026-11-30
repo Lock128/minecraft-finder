@@ -264,4 +264,4 @@ The web workflows build with `flutter build web --release --source-maps` and, af
 | `DASH0_DEBUGINFO_OTLP_URL` | secret | Your Dash0 OTLP endpoint URL (for example `https://ingress.eu-west-1.aws.dash0.com`). |
 | `DASH0_SOURCEMAP_BASE_URL` | repository variable, optional | Public URL the web build is served from, with a trailing slash. When set, maps are keyed by script URL. When unset, the CLI keys them by debug ID and warns. |
 
-Because `--source-maps` also publishes the `.map` files with the site, anyone can read the Dart source of the web build.
+The deploy steps run `aws s3 sync` with `--exclude "*.map"`, so the maps are uploaded to Dash0 but not published with the site.

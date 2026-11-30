@@ -5,6 +5,7 @@
 /// The id carries no personal data.
 library;
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:dash0_flutter_sdk/dash0_flutter_sdk.dart';
@@ -105,6 +106,20 @@ void recordDash0TapTarget(
   }
 }
 
+/// Removes the tap target attribute once the pointer is released. The SDK keeps
+/// signal attributes until they are removed, and its rage click detector reads
+/// them synchronously while handling the pointer up, so the removal is
+/// deferred to a microtask.
+void clearDash0TapTarget({void Function(String name)? removeAttribute}) {
+  scheduleMicrotask(() {
+    try {
+      (removeAttribute ?? Dash0.removeSignalAttribute)(dash0TapTargetAttribute);
+    } catch (_) {
+      // Telemetry must never break input handling.
+    }
+  });
+}
+
 /// Names the area below it for Dash0 rage click events. Does not take part in
 /// hit testing and does not change layout.
 class Dash0TapTarget extends StatelessWidget {
@@ -118,6 +133,8 @@ class Dash0TapTarget extends StatelessWidget {
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) => recordDash0TapTarget(name, event),
+      onPointerUp: (_) => clearDash0TapTarget(),
+      onPointerCancel: (_) => clearDash0TapTarget(),
       child: child,
     );
   }

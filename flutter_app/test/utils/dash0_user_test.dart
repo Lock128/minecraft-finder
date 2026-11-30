@@ -121,5 +121,16 @@ void main() {
       await tester.tap(find.byType(ColoredBox));
       expect(taps, 1);
     });
+
+    test(
+      'clearDash0TapTarget removes the attribute after the current event',
+      () async {
+        final removed = <String>[];
+        clearDash0TapTarget(removeAttribute: removed.add);
+        expect(removed, isEmpty);
+        await Future<void>.delayed(Duration.zero);
+        expect(removed, [dash0TapTargetAttribute]);
+      },
+    );
   });
 }
