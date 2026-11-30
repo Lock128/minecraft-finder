@@ -103,10 +103,44 @@ jobs:
             OTEL_EXPORTER_OTLP_HEADERS="$NONPROD_OTLP_HEADERS"
             DASH0_ENVIRONMENT="${DASH0_ENVIRONMENT_OVERRIDE:-$TARGET_ENVIRONMENT}"
           fi
-          flutter build web --release \
+          flutter build web --release --source-maps \
             --dart-define=OTEL_EXPORTER_OTLP_ENDPOINT="$OTEL_EXPORTER_OTLP_ENDPOINT" \
             --dart-define=OTEL_EXPORTER_OTLP_HEADERS="$OTEL_EXPORTER_OTLP_HEADERS" \
             --dart-define=DASH0_ENVIRONMENT="$DASH0_ENVIRONMENT"
+
+      - name: Check Dash0 source map upload secrets
+        id: dash0-sourcemaps
+        env:
+          DASH0_DEBUGINFO_AUTH_TOKEN: ${{ secrets.DASH0_DEBUGINFO_AUTH_TOKEN }}
+          DASH0_DEBUGINFO_OTLP_URL: ${{ secrets.DASH0_DEBUGINFO_OTLP_URL }}
+        run: |
+          if [ -n "$DASH0_DEBUGINFO_AUTH_TOKEN" ] && [ -n "$DASH0_DEBUGINFO_OTLP_URL" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "DASH0_DEBUGINFO_AUTH_TOKEN or DASH0_DEBUGINFO_OTLP_URL is not set, skipping source map upload."
+          fi
+
+      - name: Set up Dash0 CLI
+        if: steps.dash0-sourcemaps.outputs.enabled == 'true'
+        uses: dash0hq/dash0-cli/.github/actions/setup@v1.25.0
+        with:
+          version: '1.25.0'
+
+      - name: Upload Dash0 source maps
+        if: steps.dash0-sourcemaps.outputs.enabled == 'true'
+        working-directory: flutter_app
+        env:
+          DASH0_AUTH_TOKEN: ${{ secrets.DASH0_DEBUGINFO_AUTH_TOKEN }}
+          DASH0_OTLP_URL: ${{ secrets.DASH0_DEBUGINFO_OTLP_URL }}
+          # Optional repository variable: public URL the web build is served from (for example https://app.example.com/app/)
+          SOURCEMAP_BASE_URL: ${{ vars.DASH0_SOURCEMAP_BASE_URL }}
+        run: |
+          if [ -n "$SOURCEMAP_BASE_URL" ]; then
+            dash0 -X debuginfo upload --type source-map build/web --otlp-url "$DASH0_OTLP_URL" --base-url "$SOURCEMAP_BASE_URL"
+          else
+            dash0 -X debuginfo upload --type source-map build/web --otlp-url "$DASH0_OTLP_URL"
+          fi
           
       - name: Generate build info
         id: build-info

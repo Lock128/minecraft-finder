@@ -253,3 +253,15 @@ This app enables gzip compression (`Dash0Compression.gzip`). If Test connection 
 
 ## Local SDK development
 In `flutter_app/pubspec.yaml` switch the `dash0_flutter_sdk` dependency to `path: ../../flutter-dash0-sdk`.
+
+## Source maps for web errors (optional)
+
+The web workflows build with `flutter build web --release --source-maps` and, after the build that is deployed, upload the maps with `dash0 -X debuginfo upload --type source-map flutter_app/build/web` (dash0 CLI 1.25.0). Dash0 uses them to show original Dart frames for browser errors. The upload is skipped, and the build still passes, when the secrets below are not set. The repository owner must create them:
+
+| Name | Kind | Value |
+|------|------|-------|
+| `DASH0_DEBUGINFO_AUTH_TOKEN` | secret | Dash0 auth token with the `ingest:debuginfo` permission (an ingest token works). Only the token, not the `Authorization=Bearer` header string. |
+| `DASH0_DEBUGINFO_OTLP_URL` | secret | Your Dash0 OTLP endpoint URL (for example `https://ingress.eu-west-1.aws.dash0.com`). |
+| `DASH0_SOURCEMAP_BASE_URL` | repository variable, optional | Public URL the web build is served from, with a trailing slash. When set, maps are keyed by script URL. When unset, the CLI keys them by debug ID and warns. |
+
+Because `--source-maps` also publishes the `.map` files with the site, anyone can read the Dart source of the web build.
