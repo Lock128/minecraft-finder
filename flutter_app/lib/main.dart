@@ -18,6 +18,7 @@ import 'utils/dash0_config.dart';
 import 'utils/dash0_diagnostics.dart';
 import 'utils/dash0_device.dart';
 import 'utils/dash0_session_store.dart';
+import 'utils/dash0_user.dart';
 import 'widgets/ore_finder_screen.dart';
 
 export 'widgets/ore_finder_screen.dart' show OreFinderScreen;
@@ -85,6 +86,7 @@ Future<void> _initializeOpenTelemetry() async {
       return;
     }
 
+    final automated = isAutomatedBrowser();
     final environment = currentDash0Environment();
     String? serviceVersion;
     try {
@@ -133,6 +135,12 @@ Future<void> _initializeOpenTelemetry() async {
       // session instead of starting a new one each time.
       sessionStore: Dash0SessionStore(),
     );
+    // Stable anonymous id (random, no personal data) so events of one browser
+    // profile or installation can be grouped across sessions.
+    await identifyAnonymousDash0User();
+    // Only reached for automated browsers when DASH0_RECORD_AUTOMATED_BROWSERS
+    // is set. Tag them so dashboards can exclude them.
+    if (automated) tagAutomatedDash0Session();
     diagnostics.recordBranch('initialized');
     debugPrint('Dash0: initialized, serviceVersion=$serviceVersion');
   } catch (e) {

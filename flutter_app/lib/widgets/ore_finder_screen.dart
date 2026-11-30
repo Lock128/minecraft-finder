@@ -5,6 +5,7 @@ import '../providers/monetization_config.dart';
 import '../providers/pro_status_provider.dart';
 import '../providers/search_history_provider.dart';
 import '../providers/search_state.dart';
+import '../utils/dash0_user.dart';
 import '../widgets/search_tab.dart';
 import '../widgets/results_tab.dart';
 import '../widgets/favorites_tab.dart';
@@ -37,6 +38,15 @@ class _OreFinderScreenState extends State<OreFinderScreen>
   static const double _wideBreakpoint = 900;
 
   late final TabController _tabController;
+
+  /// Fallback tap target names per tab, for taps outside tagged controls.
+  static const _tabNames = [
+    'search_tab',
+    'results_tab',
+    'favorites_tab',
+    'guide_tab',
+  ];
+
   final ValueNotifier<int> _index = ValueNotifier<int>(0);
 
   @override
@@ -166,34 +176,43 @@ class _OreFinderScreenState extends State<OreFinderScreen>
           final wide = MediaQuery.sizeOf(context).width >= _wideBreakpoint;
           return ValueListenableBuilder<int>(
             valueListenable: _index,
-            builder: (context, index, _) => Scaffold(
-              appBar: _buildAppBar(widget.isDarkMode),
-              body: wide
-                  ? Row(
-                      children: [
-                        _buildRail(context, index),
-                        const VerticalDivider(width: 1),
-                        Expanded(child: _buildWideBody(context, index)),
-                      ],
-                    )
-                  : TabBarView(
-                      controller: _tabController,
-                      // Swiping would fight the results map and lists.
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: [
-                        _KeepAlive(child: _buildSearchTab(context)),
-                        _KeepAlive(child: _ResultsPane()),
-                        _KeepAlive(
-                          child: FavoritesTab(isDarkMode: widget.isDarkMode),
-                        ),
-                        _KeepAlive(
-                          child: GuideHubTab(isDarkMode: widget.isDarkMode),
-                        ),
-                      ],
-                    ),
-              bottomNavigationBar: wide
-                  ? null
-                  : _buildNavigationBar(context, index),
+            builder: (context, index, _) => Dash0TapTarget(
+              name: _tabNames[index],
+              child: Scaffold(
+                appBar: _buildAppBar(widget.isDarkMode),
+                body: wide
+                    ? Row(
+                        children: [
+                          Dash0TapTarget(
+                            name: 'navigation_rail',
+                            child: _buildRail(context, index),
+                          ),
+                          const VerticalDivider(width: 1),
+                          Expanded(child: _buildWideBody(context, index)),
+                        ],
+                      )
+                    : TabBarView(
+                        controller: _tabController,
+                        // Swiping would fight the results map and lists.
+                        physics: const NeverScrollableScrollPhysics(),
+                        children: [
+                          _KeepAlive(child: _buildSearchTab(context)),
+                          _KeepAlive(child: _ResultsPane()),
+                          _KeepAlive(
+                            child: FavoritesTab(isDarkMode: widget.isDarkMode),
+                          ),
+                          _KeepAlive(
+                            child: GuideHubTab(isDarkMode: widget.isDarkMode),
+                          ),
+                        ],
+                      ),
+                bottomNavigationBar: wide
+                    ? null
+                    : Dash0TapTarget(
+                        name: 'navigation_bar',
+                        child: _buildNavigationBar(context, index),
+                      ),
+              ),
             ),
           );
         },
