@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
+import '../utils/dash0_user.dart';
 
 /// Primary search action, pinned below the scrolling form so it is always
 /// reachable. Shows an indeterminate progress bar while a search runs.
@@ -82,30 +83,38 @@ class SearchActionBar extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: FilledButton.icon(
-                      onPressed: isLoading
-                          ? null
-                          : () => onFindOres(wholeWorldActive),
-                      icon: isLoading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(
-                              wholeWorldActive
-                                  ? Icons.local_fire_department_outlined
-                                  : Icons.search,
-                            ),
-                      label: Text(
-                        isLoading ? l10n.searchingButton : l10n.findButton,
+                    child: Dash0TapTarget(
+                      name: 'search_find_button',
+                      child: FilledButton.icon(
+                        onPressed: isLoading
+                            ? null
+                            : () => onFindOres(wholeWorldActive),
+                        icon: isLoading
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Icon(
+                                wholeWorldActive
+                                    ? Icons.local_fire_department_outlined
+                                    : Icons.search,
+                              ),
+                        label: Text(
+                          isLoading ? l10n.searchingButton : l10n.findButton,
+                        ),
                       ),
                     ),
                   ),
-                  IconButton(
-                    onPressed: () => _showInfo(context),
-                    icon: const Icon(Icons.help_outline),
-                    tooltip: l10n.showSearchInfo,
+                  Dash0TapTarget(
+                    name: 'search_info_button',
+                    child: IconButton(
+                      onPressed: () => _showInfo(context),
+                      icon: const Icon(Icons.help_outline),
+                      tooltip: l10n.showSearchInfo,
+                    ),
                   ),
                 ],
               ),

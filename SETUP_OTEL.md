@@ -244,5 +244,24 @@ Release builds hide SDK diagnostics. To see what happens on a device (TestFlight
 
 This app enables gzip compression (`Dash0Compression.gzip`). If Test connection succeeds but SDK exports fail, gzip is the first suspect.
 
+## Rage clicks, user id and network telemetry
+- **Rage clicks:** the SDK reports only the render object type in `click.target`, which is the same on every screen. `Dash0TapTarget` (`lib/utils/dash0_user.dart`) sets the signal attribute `app.tap_target` on pointer down, so `app.rage_click` events carry the control that was tapped: `search_find_button`, `search_info_button`, `navigation_bar`, `navigation_rail`, or a tab fallback (`search_tab`, `results_tab`, `favorites_tab`, `guide_tab`). The innermost target wins. Wrap more controls with `Dash0TapTarget(name: ..., child: ...)` when a new hotspot shows up.
+- **Search feedback and INP:** on web, `compute` runs on the UI thread, so a search froze the page before the loading state painted. Users tapped the button again (rage clicks) and the first press was recorded as a long INP. `SearchState.findOres` now waits for one frame on web before it starts the work. Native builds are unchanged.
+- **Anonymous user id:** a random UUID v4 is stored in `SharedPreferences` (`dash0_anonymous_user_id`) and passed to `Dash0.identify` after init. It contains no personal data and there is no name or email. Clearing site data creates a new id.
+- **Automated browsers:** they are skipped unless `DASH0_RECORD_AUTOMATED_BROWSERS=true`. When recorded, all signals carry `app.automated=true`, so filter them out of dashboards with `app.automated != true`.
+- **Network requests:** the app makes no backend calls. The only HTTP calls are the diagnostics test connection (deliberately outside the SDK). The SDK `http` instrumentation stays enabled, so use `Dash0.httpClient()` for any future `package:http` client to get spans.
+
 ## Local SDK development
 In `flutter_app/pubspec.yaml` switch the `dash0_flutter_sdk` dependency to `path: ../../flutter-dash0-sdk`.
+
+## Source maps for web errors (optional)
+
+The web workflows build with `flutter build web --release --source-maps` and, after the build that is deployed, upload the maps with `dash0 -X debuginfo upload --type source-map flutter_app/build/web` (dash0 CLI 1.25.0). Dash0 uses them to show original Dart frames for browser errors. The upload is skipped, and the build still passes, when the secrets below are not set. The repository owner must create them:
+
+| Name | Kind | Value |
+|------|------|-------|
+| `DASH0_DEBUGINFO_AUTH_TOKEN` | secret | Dash0 auth token with the `ingest:debuginfo` permission (an ingest token works). Only the token, not the `Authorization=Bearer` header string. |
+| `DASH0_DEBUGINFO_OTLP_URL` | secret | Your Dash0 OTLP endpoint URL (for example `https://ingress.eu-west-1.aws.dash0.com`). |
+| `DASH0_SOURCEMAP_BASE_URL` | repository variable, optional | Public URL the web build is served from, with a trailing slash. When set, maps are keyed by script URL. When unset, the CLI keys them by debug ID and warns. |
+
+The deploy steps run `aws s3 sync` with `--exclude "*.map"`, so the maps are uploaded to Dash0 but not published with the site.

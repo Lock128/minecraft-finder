@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart';
 import '../models/game_random.dart';
 import '../models/ore_location.dart';
@@ -358,6 +360,12 @@ class SearchState extends ChangeNotifier {
     _structureResults = [];
     _findAllNetherite = comprehensiveNetherite;
     notifyListeners();
+
+    // Web has no background isolates: `compute` runs on the UI thread there.
+    // Let the loading state paint first, otherwise the button looks dead for
+    // the whole search, users tap it repeatedly (Dash0 rage clicks) and the
+    // press shows up as a long INP.
+    if (kIsWeb) await SchedulerBinding.instance.endOfFrame;
 
     // Apply Pro tier limits
     final int effectiveRadius;

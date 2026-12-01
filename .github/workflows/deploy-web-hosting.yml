@@ -103,10 +103,56 @@ jobs:
             OTEL_EXPORTER_OTLP_HEADERS="$NONPROD_OTLP_HEADERS"
             DASH0_ENVIRONMENT="${DASH0_ENVIRONMENT_OVERRIDE:-$TARGET_ENVIRONMENT}"
           fi
-          flutter build web --release \
-            --dart-define=OTEL_EXPORTER_OTLP_ENDPOINT="$OTEL_EXPORTER_OTLP_ENDPOINT" \
-            --dart-define=OTEL_EXPORTER_OTLP_HEADERS="$OTEL_EXPORTER_OTLP_HEADERS" \
-            --dart-define=DASH0_ENVIRONMENT="$DASH0_ENVIRONMENT"
+          build_web() {
+            flutter build web --release "$@" \
+              --dart-define=OTEL_EXPORTER_OTLP_ENDPOINT="$OTEL_EXPORTER_OTLP_ENDPOINT" \
+              --dart-define=OTEL_EXPORTER_OTLP_HEADERS="$OTEL_EXPORTER_OTLP_HEADERS" \
+              --dart-define=DASH0_ENVIRONMENT="$DASH0_ENVIRONMENT"
+          }
+          # Source maps are best-effort: if the build fails with --source-maps, retry without it.
+          build_web --source-maps || {
+            echo "::warning::flutter build web --source-maps failed, retrying without source maps"
+            build_web
+          }
+
+      - name: Check Dash0 source map upload secrets
+        continue-on-error: true
+        id: dash0-sourcemaps
+        env:
+          DASH0_DEBUGINFO_AUTH_TOKEN: ${{ secrets.DASH0_DEBUGINFO_AUTH_TOKEN }}
+          DASH0_DEBUGINFO_OTLP_URL: ${{ secrets.DASH0_DEBUGINFO_OTLP_URL }}
+        run: |
+          if [ -n "$DASH0_DEBUGINFO_AUTH_TOKEN" ] && [ -n "$DASH0_DEBUGINFO_OTLP_URL" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "DASH0_DEBUGINFO_AUTH_TOKEN or DASH0_DEBUGINFO_OTLP_URL is not set, skipping source map upload."
+          fi
+
+      - name: Set up Dash0 CLI
+        continue-on-error: true
+        if: steps.dash0-sourcemaps.outputs.enabled == 'true'
+        uses: dash0hq/dash0-cli/.github/actions/setup@v1.25.0
+        with:
+          version: '1.25.0'
+
+      - name: Upload Dash0 source maps
+        continue-on-error: true
+        if: steps.dash0-sourcemaps.outputs.enabled == 'true'
+        working-directory: flutter_app
+        env:
+          DASH0_AUTH_TOKEN: ${{ secrets.DASH0_DEBUGINFO_AUTH_TOKEN }}
+          DASH0_OTLP_URL: ${{ secrets.DASH0_DEBUGINFO_OTLP_URL }}
+          # Optional repository variable: public URL the web build is served from (for example https://app.example.com/app/)
+          SOURCEMAP_BASE_URL: ${{ vars.DASH0_SOURCEMAP_BASE_URL }}
+        run: |
+          {
+            if [ -n "$SOURCEMAP_BASE_URL" ]; then
+              dash0 -X debuginfo upload --type source-map build/web --otlp-url "$DASH0_OTLP_URL" --base-url "$SOURCEMAP_BASE_URL"
+            else
+              dash0 -X debuginfo upload --type source-map build/web --otlp-url "$DASH0_OTLP_URL"
+            fi
+          } || echo "::warning::Dash0 source map upload failed. The deploy continues without uploaded source maps."
           
       - name: Generate build info
         id: build-info
@@ -442,6 +488,7 @@ jobs:
             --cache-control "no-cache, no-store, must-revalidate" \
             --metadata-directive REPLACE \
             --metadata "content-type=text/html,security-headers=enabled" \
+            --exclude "*.map" \
             --include "*.html" \
             --storage-class STANDARD
             
@@ -450,6 +497,7 @@ jobs:
             --cache-control "public, max-age=300" \
             --metadata-directive REPLACE \
             --metadata "content-type=application/json" \
+            --exclude "*.map" \
             --include "manifest.json" \
             --include "flutter_service_worker.js" \
             --storage-class STANDARD
