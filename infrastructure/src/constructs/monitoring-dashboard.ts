@@ -440,12 +440,6 @@ exports.handler = async () => {
           TagKey: ['ProjectCode'],
           TagValue: [this.config.costAllocation.projectCode],
         },
-        plannedBudgetLimits: {
-          [`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`]: {
-            amount: budgetThreshold,
-            unit: 'USD',
-          },
-        },
       },
       notificationsWithSubscribers: [
         {
