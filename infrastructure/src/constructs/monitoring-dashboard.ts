@@ -437,8 +437,8 @@ exports.handler = async () => {
           unit: 'USD',
         },
         costFilters: {
-          TagKey: ['ProjectCode'],
-          TagValue: [this.config.costAllocation.projectCode],
+          // Budgets only supports the TagKeyValue dimension, formatted as user:<TagKey>$<TagValue>
+          TagKeyValue: [`user:ProjectCode$${this.config.costAllocation.projectCode}`],
         },
       },
       notificationsWithSubscribers: [

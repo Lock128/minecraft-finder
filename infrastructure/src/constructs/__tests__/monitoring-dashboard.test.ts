@@ -330,6 +330,9 @@ describe('MonitoringDashboardConstruct', () => {
             Amount: 100,
             Unit: 'USD',
           },
+          CostFilters: {
+            TagKeyValue: ['user:ProjectCode$PROJ-001'],
+          },
         },
       });
     });
