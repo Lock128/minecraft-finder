@@ -27,7 +27,7 @@ on:
         type: boolean
 
 env:
-  FLUTTER_VERSION: '3.47.7'
+  FLUTTER_VERSION: '3.50.1'
   NODE_VERSION: '22'
   AWS_REGION: 'eu-central-1'
 
