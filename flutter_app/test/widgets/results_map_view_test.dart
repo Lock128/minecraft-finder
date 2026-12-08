@@ -12,18 +12,23 @@ void main() {
       List<OreLocation> results = const [],
       List<StructureLocation> structureResults = const [],
       bool isDarkMode = false,
+      double width = 400,
+      double height = 400,
     }) {
       return MaterialApp(
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: SizedBox(
-            width: 400,
-            height: 400,
-            child: ResultsMapView(
-              results: results,
-              structureResults: structureResults,
-              isDarkMode: isDarkMode,
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: ResultsMapView(
+                results: results,
+                structureResults: structureResults,
+                isDarkMode: isDarkMode,
+              ),
             ),
           ),
         ),
@@ -170,6 +175,37 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(GestureDetector), findsWidgets);
+    });
+
+    testWidgets(
+        'shows tooltip without throwing when map is smaller than tooltip',
+        (tester) async {
+      // A single ore is drawn at the padding offset (40, 40) of the map area.
+      final ores = [
+        OreLocation(
+          x: 10,
+          y: -59,
+          z: 20,
+          chunkX: 0,
+          chunkZ: 1,
+          probability: 0.85,
+          oreType: OreType.diamond,
+        ),
+      ];
+
+      // The map area is narrower than 180px and shorter than 60px (after the
+      // legend), so the tooltip clamp ranges would be inverted. This used to
+      // throw "Invalid argument(s): 0.0" from num.clamp.
+      await tester.pumpWidget(
+          buildTestWidget(results: ores, width: 150, height: 80));
+      await tester.pumpAndSettle();
+
+      final mapTopLeft = tester.getTopLeft(find.byType(InteractiveViewer));
+      await tester.tapAt(mapTopLeft + const Offset(40, 40));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('(10, -59, 20)'), findsOneWidget);
     });
   });
 }
