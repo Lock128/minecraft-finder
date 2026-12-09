@@ -37,7 +37,9 @@
     "security:check:prod": "cd infrastructure && ts-node scripts/security-check.ts prod",
     "security:check:verbose": "cd infrastructure && ts-node scripts/security-check.ts dev --verbose",
     "validate-iam": "echo 'IAM validation - implement with cdk-iam-floyd if needed'",
-    "validate-security-config": "cd infrastructure && ts-node -e \"import { SecurityConfig } from './src/utils/security-config'; console.log('Security config validation passed');\""
+    "validate-security-config": "cd infrastructure && ts-node -e \"import { SecurityConfig } from './src/utils/security-config'; console.log('Security config validation passed');\"",
+    "seo:assemble": "ts-node scripts/seo/assemble-site.ts",
+    "seo:indexnow": "ts-node scripts/seo/ping-indexnow.ts"
   },
   "dependencies": {
     "aws-cdk-lib": "^2.278.0",
