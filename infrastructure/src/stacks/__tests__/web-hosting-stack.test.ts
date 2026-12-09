@@ -183,20 +183,20 @@ describe('WebHostingStack', () => {
       });
     });
 
-    test('should configure error responses for SPA routing', () => {
+    test('should return real 404 responses for unknown paths', () => {
       template.hasResourceProperties('AWS::CloudFront::Distribution', {
         DistributionConfig: {
           CustomErrorResponses: Match.arrayWith([
             {
               ErrorCode: 404,
-              ResponseCode: 200,
-              ResponsePagePath: '/index.html',
+              ResponseCode: 404,
+              ResponsePagePath: '/404.html',
               ErrorCachingMinTTL: 300,
             },
             {
               ErrorCode: 403,
-              ResponseCode: 200,
-              ResponsePagePath: '/index.html',
+              ResponseCode: 404,
+              ResponsePagePath: '/404.html',
               ErrorCachingMinTTL: 300,
             },
           ]),

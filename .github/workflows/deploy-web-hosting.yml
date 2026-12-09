@@ -104,7 +104,7 @@ jobs:
             DASH0_ENVIRONMENT="${DASH0_ENVIRONMENT_OVERRIDE:-$TARGET_ENVIRONMENT}"
           fi
           build_web() {
-            flutter build web --release "$@" \
+            flutter build web --release --base-href /app/ "$@" \
               --dart-define=OTEL_EXPORTER_OTLP_ENDPOINT="$OTEL_EXPORTER_OTLP_ENDPOINT" \
               --dart-define=OTEL_EXPORTER_OTLP_HEADERS="$OTEL_EXPORTER_OTLP_HEADERS" \
               --dart-define=DASH0_ENVIRONMENT="$DASH0_ENVIRONMENT"
@@ -172,12 +172,30 @@ jobs:
             "environment": "${{ inputs.environment || 'dev' }}"
           }
           EOF
-          
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Assemble site (landing at /, Flutter app at /app/)
+        env:
+          GOOGLE_SITE_VERIFICATION: ${{ secrets.GOOGLE_SITE_VERIFICATION }}
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+        run: npm run seo:assemble
+
+      - name: Validate SEO
+        run: npm run seo:validate
+
       - name: Upload Flutter build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: flutter-web-build
-          path: flutter_app/build/web/
+          path: flutter_app/build/site/
           retention-days: 7
           compression-level: 6
 
@@ -424,35 +442,35 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: flutter-web-build
-          path: flutter_app/build/web/
+          path: flutter_app/build/site/
 
       - name: Validate assets before upload
         run: |
           echo "🔍 Validating assets before upload..."
           
           # Check if build directory exists
-          if [ ! -d "flutter_app/build/web" ]; then
+          if [ ! -d "flutter_app/build/site" ]; then
             echo "❌ Error: Build directory not found"
             exit 1
           fi
           
           # Check for required files
-          required_files=("index.html" "main.dart.js" "flutter.js")
+          required_files=("index.html" "app/index.html" "app/main.dart.js" "app/flutter.js")
           for file in "${required_files[@]}"; do
-            if [ ! -f "flutter_app/build/web/$file" ]; then
+            if [ ! -f "flutter_app/build/site/$file" ]; then
               echo "❌ Error: Required file $file not found"
               exit 1
             fi
           done
           
           # Check file sizes (prevent accidentally uploading huge files)
-          find flutter_app/build/web -type f -size +50M -exec echo "⚠️ Warning: Large file found: {}" \;
+          find flutter_app/build/site -type f -size +50M -exec echo "⚠️ Warning: Large file found: {}" \;
           
           # Scan for potential security issues in built files
           echo "🔒 Scanning for potential security issues..."
           
           # Check for exposed secrets or API keys (basic patterns)
-          if grep -r -i "api[_-]key\|secret\|password\|token" flutter_app/build/web/ --include="*.js" --include="*.html" | grep -v "flutter" | head -5; then
+          if grep -r -i "api[_-]key\|secret\|password\|token" flutter_app/build/site/ --include="*.js" --include="*.html" | grep -v "flutter" | head -5; then
             echo "⚠️ Warning: Potential secrets found in build files. Please review."
           fi
           
@@ -471,7 +489,7 @@ jobs:
           fi
           
           # Upload static assets with long cache and security headers
-          aws s3 sync flutter_app/build/web/ s3://$S3_BUCKET/ \
+          aws s3 sync flutter_app/build/site/ s3://$S3_BUCKET/ \
             --delete \
             --cache-control "public, max-age=31536000, immutable" \
             --metadata-directive REPLACE \
@@ -480,11 +498,14 @@ jobs:
             --exclude "*.json" \
             --exclude "manifest.json" \
             --exclude "flutter_service_worker.js" \
+            --exclude "robots.txt" \
+            --exclude "sitemap.xml" \
+            --exclude "llms.txt" \
             --exclude "*.map" \
             --storage-class STANDARD
             
           # Upload HTML files with no-cache headers and security metadata
-          aws s3 sync flutter_app/build/web/ s3://$S3_BUCKET/ \
+          aws s3 sync flutter_app/build/site/ s3://$S3_BUCKET/ \
             --cache-control "no-cache, no-store, must-revalidate" \
             --metadata-directive REPLACE \
             --metadata "content-type=text/html,security-headers=enabled" \
@@ -493,19 +514,29 @@ jobs:
             --storage-class STANDARD
             
           # Upload manifest and service worker with short cache
-          aws s3 sync flutter_app/build/web/ s3://$S3_BUCKET/ \
+          aws s3 sync flutter_app/build/site/ s3://$S3_BUCKET/ \
             --cache-control "public, max-age=300" \
             --metadata-directive REPLACE \
             --metadata "content-type=application/json" \
             --exclude "*.map" \
-            --include "manifest.json" \
-            --include "flutter_service_worker.js" \
+            --include "app/manifest.json" \
+            --include "app/flutter_service_worker.js" \
+            --storage-class STANDARD
+
+          # Upload crawler files with short cache so SEO updates are picked up quickly
+          aws s3 sync flutter_app/build/site/ s3://$S3_BUCKET/ \
+            --cache-control "public, max-age=300" \
+            --metadata-directive REPLACE \
+            --exclude "*" \
+            --include "robots.txt" \
+            --include "sitemap.xml" \
+            --include "llms.txt" \
             --storage-class STANDARD
           
           # Verify upload integrity
           echo "🔍 Verifying upload integrity..."
           UPLOADED_COUNT=$(aws s3 ls s3://$S3_BUCKET/ --recursive | wc -l)
-          LOCAL_COUNT=$(find flutter_app/build/web -type f | wc -l)
+          LOCAL_COUNT=$(find flutter_app/build/site -type f | wc -l)
           
           echo "Local files: $LOCAL_COUNT, Uploaded files: $UPLOADED_COUNT"
           
@@ -535,6 +566,37 @@ jobs:
             --id $INVALIDATION_ID
             
           echo "✅ CloudFront cache invalidated successfully"
+
+      - name: Check IndexNow key
+        id: indexnow
+        env:
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+          TARGET_ENVIRONMENT: ${{ inputs.environment || 'dev' }}
+        run: |
+          if [ "$TARGET_ENVIRONMENT" = "prod" ] && [ -n "$INDEXNOW_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "IndexNow ping skipped (not prod or INDEXNOW_KEY not set)."
+          fi
+
+      - name: Setup Node.js for IndexNow
+        if: steps.indexnow.outputs.enabled == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install root dependencies for IndexNow
+        if: steps.indexnow.outputs.enabled == 'true'
+        run: npm ci
+
+      - name: Ping IndexNow
+        if: steps.indexnow.outputs.enabled == 'true'
+        continue-on-error: true
+        env:
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+        run: npm run seo:indexnow
 
   notify-deployment:
     name: Notify Deployment Status
