@@ -124,6 +124,7 @@ else {
   for (const p of PLACEHOLDERS) if (sitemap.includes(p)) fail('sitemap.xml', `placeholder domain ${p}`);
 }
 
+if (read('flutter_service_worker.js') === null) fail('flutter_service_worker.js', 'file not found (root transition worker)');
 if (read('llms.txt') === null) fail('llms.txt', 'file not found');
 
 if (errors.length > 0) {

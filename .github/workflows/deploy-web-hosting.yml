@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'flutter_app/**'
+      - 'scripts/seo/**'
       - 'infrastructure/**'
       - 'package.json'
       - 'package-lock.json'
@@ -498,6 +499,7 @@ jobs:
             --exclude "*.json" \
             --exclude "manifest.json" \
             --exclude "flutter_service_worker.js" \
+            --exclude "app/flutter_service_worker.js" \
             --exclude "robots.txt" \
             --exclude "sitemap.xml" \
             --exclude "llms.txt" \
@@ -513,13 +515,15 @@ jobs:
             --include "*.html" \
             --storage-class STANDARD
             
-          # Upload manifest and service worker with short cache
+          # Upload manifest and service workers with short cache (root worker is the transition worker
+          # that clears the old root Flutter app; it is also excluded from --delete above)
           aws s3 sync flutter_app/build/site/ s3://$S3_BUCKET/ \
             --cache-control "public, max-age=300" \
             --metadata-directive REPLACE \
             --metadata "content-type=application/json" \
             --exclude "*.map" \
             --include "app/manifest.json" \
+            --include "flutter_service_worker.js" \
             --include "app/flutter_service_worker.js" \
             --storage-class STANDARD
 

@@ -4,12 +4,14 @@
  * Usage: ts-node scripts/seo/assemble-site.ts [--build-dir <flutter build/web>] [--out-dir <site dir>]
  * Env:   GOOGLE_SITE_VERIFICATION  optional Search Console token (also read from site.config.json)
  *        INDEXNOW_KEY              optional, writes <key>.txt at the site root
- *        SITE_LASTMOD              optional YYYY-MM-DD for sitemap.xml (default: today, UTC)
+ *        SITE_LASTMOD              optional YYYY-MM-DD for sitemap.xml (default: date of the last git commit
+ *                                  that touched the landing sources or privacy policy, else today UTC)
  *
  * The Flutter build must be created with `--base-href /app/`.
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { execFileSync } from 'child_process';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const LANDING_DIR = path.join(ROOT, 'flutter_app', 'web_landing');
@@ -69,7 +71,7 @@ export function renderMarkdown(md: string): string {
   return html.join('\n');
 }
 
-function privacyPage(md: string): string {
+export function privacyPage(md: string): string {
   const body = renderMarkdown(md.replace(/^#\s+.*\r?\n/, ''));
   const title = 'Privacy Policy | Minecraft Ore Finder';
   const description = 'Privacy policy of the Minecraft Ore & Structure Finder: no accounts, no ads, seeds stay on your device, optional anonymous diagnostics.';
@@ -106,7 +108,7 @@ function privacyPage(md: string): string {
 <h1>Privacy Policy for Gem, Ore &amp; Struct Finder for MC</h1>
 ${body}
 </main>
-<footer class="site"><ul><li><a href="/">Home</a></li><li><a href="/app/">Open app</a></li><li><a href="/privacy/">Privacy policy</a></li></ul></footer>
+<footer class="site"><ul><li><a href="/">Home</a></li><li><a href="/app/">Open app</a></li><li><a href="/privacy/">Privacy policy</a></li><li><a href="#" data-consent-settings>Privacy settings</a></li></ul></footer>
 <script src="/consent.js" defer></script>
 </body>
 </html>
@@ -126,7 +128,18 @@ function verificationTag(): string {
   return `<meta name="google-site-verification" content="${token}">`;
 }
 
-function main(): void {
+/** Date (YYYY-MM-DD) of the last commit that changed public content, so lastmod only moves on real changes. */
+export function contentLastmod(): string {
+  try {
+    const out = execFileSync('git', ['log', '-1', '--format=%cs', '--', LANDING_DIR, PRIVACY_MD], { cwd: ROOT, encoding: 'utf8' }).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(out)) return out;
+  } catch {
+    // git unavailable or not a checkout
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function main(): void {
   const buildDir = arg('build-dir', path.join(ROOT, 'flutter_app', 'build', 'web'));
   const outDir = arg('out-dir', path.join(ROOT, 'flutter_app', 'build', 'site'));
   if (!fs.existsSync(path.join(buildDir, 'index.html'))) {
@@ -145,6 +158,9 @@ function main(): void {
   for (const f of ['robots.txt', 'sitemap.xml']) {
     fs.rmSync(path.join(outDir, 'app', f), { force: true });
   }
+
+  // Transition worker: replaces the old root Flutter service worker so returning visitors drop the old cached app.
+  fs.copyFileSync(path.join(LANDING_DIR, 'flutter_service_worker.js'), path.join(outDir, 'flutter_service_worker.js'));
 
   // Landing
   fs.cpSync(path.join(LANDING_DIR, 'assets'), path.join(outDir, 'assets'), { recursive: true });
@@ -166,7 +182,7 @@ function main(): void {
   fs.writeFileSync(path.join(outDir, 'privacy', 'index.html'), privacyPage(fs.readFileSync(PRIVACY_MD, 'utf8')));
 
   // Sitemap with current lastmod
-  const lastmod = process.env.SITE_LASTMOD || new Date().toISOString().slice(0, 10);
+  const lastmod = process.env.SITE_LASTMOD || contentLastmod();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(lastmod)) throw new Error('SITE_LASTMOD must be YYYY-MM-DD');
   const sitemap = fs.readFileSync(path.join(LANDING_DIR, 'sitemap.xml'), 'utf8').replace(/{{LASTMOD}}/g, lastmod);
   fs.writeFileSync(path.join(outDir, 'sitemap.xml'), sitemap);

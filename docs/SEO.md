@@ -30,7 +30,21 @@ The assembled site is written to `flutter_app/build/site` and is what the deploy
 
 - The landing shows a banner (`consent.js`). The choice is stored in `localStorage` under `lckhd_consent` (`granted` or `denied`) and announced with the `lckhd:consent` window event.
 - No analytics run before consent. In the Flutter web app, Dash0 is only initialised when consent is `granted` (`flutter_app/lib/utils/analytics_consent*.dart`, used in `main.dart`). Native platforms are unaffected.
-- Accepting on `/app/` reloads the page so telemetry starts.
+- Accepting on `/app/` reloads the page so telemetry starts. Changing a previous `granted` choice to `denied` also reloads, which stops telemetry.
+- Withdrawal: the landing and privacy page footers have a "Privacy settings" link (`data-consent-settings`), and `/app/` shows a small "Privacy settings" button. Both clear the stored choice and reopen the banner.
+- Not verified here: the Dart consent helper has not been compiled (Flutter is not installed in the review environment). CI must run `flutter analyze` and `flutter build web` before merge; the workflow already builds the web app.
+
+## Migration from the old root app
+
+The Flutter app used to live at `/` with a root-scope service worker. `flutter_app/web_landing/flutter_service_worker.js` replaces it at the same URL. It clears all caches, unregisters itself and reloads open pages. The deploy excludes it from `--delete` and uploads it with the short cache policy. Keep it until old installs are gone, then remove it together with its check in `validate-seo.ts`.
+
+## Sitemap lastmod and IndexNow
+
+`lastmod` is the date of the last git commit that touched `flutter_app/web_landing/` or `PRIVACY_POLICY.md` (override with `SITE_LASTMOD`), so it moves only when public content changes. The IndexNow ping still runs on each prod deploy. Resubmitting unchanged URLs is permitted by IndexNow and prod deploys are infrequent, so the ping is not gated on content changes.
+
+## Tests
+
+`infrastructure/src/__tests__/seo/seo-scripts.test.ts` (part of `npm test`) covers markdown rendering and escaping, assembler guard conditions, assemble plus validate against a stub build, and `consent.js` behavior.
 - `flutter_app/PRIVACY_POLICY.md` does not yet mention the consent-gated telemetry. Adding a sentence about it is a recommended follow-up.
 
 ## Search Console
