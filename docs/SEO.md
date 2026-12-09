@@ -23,7 +23,7 @@ The assembled site is written to `flutter_app/build/site` and is what the deploy
 | App title (`/app/`) | "Minecraft Ore & Structure Finder - Find Diamonds, Gold, Netherite & More" | "Ore Finder App \| Minecraft Ore & Structure Finder" |
 | App description | "Advanced Minecraft tool to find diamonds, ... for optimal mining efficiency." | "Free Minecraft seed tool: find diamonds, gold, iron, redstone, coal, netherite, villages and strongholds near your coordinates. Requires JavaScript." |
 | Canonical / OG URLs | `minecraft-finder.codemagic.app` | `https://minecraft.lockhead.cloud/` and `/app/` |
-| robots.txt / sitemap.xml | `your-domain.com` placeholders, `#/` hash URLs, Crawl-delay | real domain, sitemap lists `/`, `/privacy/`, `/app/` with lastmod, AI crawlers allowed |
+| robots.txt / sitemap.xml | `your-domain.com` placeholders, `#/` hash URLs, Crawl-delay | real domain, sitemap lists `/`, `/privacy/`, `/app/` with lastmod, search and answer bots allowed, training crawlers disallowed |
 | Structured data | unverified `aggregateRating` | removed; landing has WebSite, SoftwareApplication, FAQPage, BreadcrumbList |
 
 ## Consent behavior
@@ -66,7 +66,7 @@ npm run seo:assemble -- --build-dir <dir> --out-dir <dir>
 npm run seo:validate -- --site-dir <dir>
 ```
 
-`seo:validate` checks title length (60 or fewer), description length (100 to 160), canonical on the canonical domain, exactly one `h1`, `alt` on every image, JSON-LD parses, sitemap URLs on the canonical host with a matching file, `robots.txt` referencing the sitemap with no placeholder domains, `llms.txt` present, and internal links resolving. It exits non-zero on any failure and runs in the workflow after assembly.
+`seo:validate` checks title length (60 or fewer), description length (100 to 160), canonical on the canonical domain, exactly one `h1`, `alt` on every image, JSON-LD parses, sitemap URLs on the canonical host with a matching file, `robots.txt` referencing the sitemap with no placeholder domains, allowing the search bots and disallowing the training crawlers listed below, `llms.txt` present, and internal links resolving. It exits non-zero on any failure and runs in the workflow after assembly.
 
 ## CloudFront changes (`infrastructure/src/constructs/cloudfront-distribution.ts`)
 
@@ -88,3 +88,12 @@ npm run seo:validate -- --site-dir <dir>
 - Do not add new GA4 or PostHog tracking. Use Dash0 RUM after consent if page-level measurement is wanted.
 - Mention consent-gated telemetry in `PRIVACY_POLICY.md`.
 - Add localized landing pages (`store_listings/` has French and German) with `hreflang` once translated copy is reviewed.
+
+## Crawler policy
+
+`robots.txt` keeps `User-agent: *` allowed and lists the Sitemap.
+
+- Allowed (search and answer engines): OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User, DuckAssistBot.
+- Disallowed (model training crawlers): GPTBot, CCBot, ClaudeBot, Google-Extended, Applebot-Extended, Bytespider, Meta-ExternalAgent, cohere-ai.
+
+No analytics are in use at the moment. The Dash0 integration stays gated behind consent.

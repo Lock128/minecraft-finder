@@ -108,6 +108,33 @@ if (robots === null) fail('robots.txt', 'file not found');
 else {
   if (!new RegExp(`^Sitemap:\\s*${DOMAIN}/sitemap\\.xml\\s*$`, 'mi').test(robots)) fail('robots.txt', `missing Sitemap: ${DOMAIN}/sitemap.xml`);
   for (const p of PLACEHOLDERS) if (robots.includes(p)) fail('robots.txt', `placeholder domain ${p}`);
+  const groups = new Map<string, string>();
+  let agents: string[] = [];
+  let lastWasAgent = false;
+  for (const raw of robots.split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, '').trim();
+    const m = /^([A-Za-z-]+)\s*:\s*(.*)$/.exec(line);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    if (key === 'user-agent') {
+      if (!lastWasAgent) agents = [];
+      agents.push(m[2].toLowerCase());
+      lastWasAgent = true;
+    } else {
+      if (key === 'allow' || key === 'disallow') for (const a of agents) groups.set(a, `${groups.get(a) ?? ''}${key}:${m[2]};`);
+      lastWasAgent = false;
+    }
+  }
+  const SEARCH_BOTS = ['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User', 'Claude-SearchBot', 'Claude-User', 'DuckAssistBot'];
+  const TRAINING_BOTS = ['GPTBot', 'CCBot', 'ClaudeBot', 'Google-Extended', 'Applebot-Extended', 'Bytespider', 'Meta-ExternalAgent', 'cohere-ai'];
+  if (!(groups.get('*') ?? '').includes('allow:/;')) fail('robots.txt', 'User-agent: * must Allow: /');
+  for (const b of SEARCH_BOTS) {
+    const g = groups.get(b.toLowerCase());
+    if (!g || g.includes('disallow:/;') || !g.includes('allow:/;')) fail('robots.txt', `search bot ${b} must be allowed`);
+  }
+  for (const b of TRAINING_BOTS) {
+    if (!(groups.get(b.toLowerCase()) ?? '').includes('disallow:/;')) fail('robots.txt', `training crawler ${b} must be disallowed`);
+  }
 }
 
 const sitemap = read('sitemap.xml');

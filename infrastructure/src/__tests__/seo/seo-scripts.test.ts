@@ -104,6 +104,31 @@ describe('assemble-site and validate-seo', () => {
     });
     expect(result).toContain('SEO validation passed');
   });
+
+  it('fails validation when a search bot is blocked or a training crawler is allowed', () => {
+    const dir = stubBuild('<html><head><base href="/app/"><title>App</title></head></html>');
+    const out = path.join(tmp, 'site');
+    process.argv = ['node', 'x', '--build-dir', dir, '--out-dir', out];
+    assemble();
+    const robotsPath = path.join(out, 'robots.txt');
+    const good = fs.readFileSync(robotsPath, 'utf8');
+    expect(good).toMatch(/User-agent: OAI-SearchBot\nAllow: \//);
+    expect(good).toMatch(/User-agent: GPTBot\nDisallow: \//);
+    fs.writeFileSync(robotsPath, good.replace('User-agent: GPTBot\nDisallow: /', 'User-agent: GPTBot\nAllow: /'));
+    let output = '';
+    try {
+      execFileSync('node', ['-r', 'ts-node/register/transpile-only', path.join(ROOT, 'scripts/seo/validate-seo.ts'), '--site-dir', out], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        stdio: 'pipe',
+        env: { ...process.env, TS_NODE_COMPILER_OPTIONS: '{"module":"commonjs"}' },
+      });
+    } catch (e) {
+      const err = e as { stdout?: string; stderr?: string };
+      output = `${err.stdout ?? ''}${err.stderr ?? ''}`;
+    }
+    expect(output).toContain('training crawler GPTBot must be disallowed');
+  });
 });
 
 describe('consent.js', () => {
