@@ -1,0 +1,18 @@
+# Gem, Ore & Struct Finder for MC
+
+> Free web app that predicts where to find diamonds, gold, iron, redstone, coal, netherite (ancient debris), villages, strongholds and other structures in a Minecraft world, based on the world seed. Runs in the browser, no account needed. Not affiliated with Mojang or Microsoft.
+
+## Pages
+
+- [Home](https://minecraft.lockhead.cloud/): what the tool does, how it works, screenshots and FAQ
+- [Open the app](https://minecraft.lockhead.cloud/app/): the interactive finder (Flutter web app, requires JavaScript)
+- [Privacy policy](https://minecraft.lockhead.cloud/privacy/): what diagnostics are collected and why
+
+## Key facts
+
+- Ore types: diamond, gold, iron, redstone, coal, netherite
+- Structures: villages, strongholds, ocean monuments, nether fortresses, bastion remnants, woodland mansions, ancient cities
+- Inputs: world seed, search center coordinates, search radius, ore or structure type
+- Output: locations ranked by probability, with chunk and biome information
+- Search inputs such as seeds and coordinates stay on the device
+- Available on web, Android, iOS and desktop

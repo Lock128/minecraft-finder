@@ -165,17 +165,36 @@ describe('CloudFrontDistributionConstruct', () => {
           CustomErrorResponses: [
             {
               ErrorCode: 404,
-              ResponseCode: 200,
-              ResponsePagePath: '/index.html',
+              ResponseCode: 404,
+              ResponsePagePath: '/404.html',
               ErrorCachingMinTTL: 300,
             },
             {
               ErrorCode: 403,
-              ResponseCode: 200,
-              ResponsePagePath: '/index.html',
+              ResponseCode: 404,
+              ResponsePagePath: '/404.html',
               ErrorCachingMinTTL: 300,
             },
           ],
+        },
+      });
+    });
+  });
+
+  describe('Directory index rewrite', () => {
+    test('associates a viewer-request function with the default behavior', () => {
+      new CloudFrontDistributionConstruct(stack, 'TestCloudFront', {
+        s3Bucket,
+        cachingConfig,
+        environment: 'dev',
+      });
+      const template = Template.fromStack(stack);
+      template.resourceCountIs('AWS::CloudFront::Function', 1);
+      template.hasResourceProperties('AWS::CloudFront::Distribution', {
+        DistributionConfig: {
+          DefaultCacheBehavior: Match.objectLike({
+            FunctionAssociations: [Match.objectLike({ EventType: 'viewer-request' })],
+          }),
         },
       });
     });
@@ -215,6 +234,12 @@ describe('CloudFrontDistributionConstruct', () => {
               ViewerProtocolPolicy: 'redirect-to-https',
               Compress: true,
             }),
+            Match.objectLike({ PathPattern: '/app/assets/*', Compress: true }),
+            Match.objectLike({ PathPattern: '/app/flutter_service_worker.js', Compress: true }),
+            Match.objectLike({ PathPattern: '/app/manifest.json', Compress: true }),
+            Match.objectLike({ PathPattern: '/robots.txt', Compress: true }),
+            Match.objectLike({ PathPattern: '/sitemap.xml', Compress: true }),
+            Match.objectLike({ PathPattern: '/llms.txt', Compress: true }),
           ]),
         },
       });

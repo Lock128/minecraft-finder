@@ -13,6 +13,7 @@ import 'providers/monetization_config.dart';
 import 'providers/pro_status_provider.dart';
 import 'providers/search_history_provider.dart';
 import 'theme/gamer_theme.dart';
+import 'utils/analytics_consent.dart';
 import 'utils/automated_browser.dart';
 import 'utils/dash0_config.dart';
 import 'utils/dash0_diagnostics.dart';
@@ -68,6 +69,15 @@ Future<void> _initializeOpenTelemetry() async {
     if (otlpEndpoint.isEmpty || authToken == null) {
       diagnostics.recordBranch('no endpoint or token');
       debugPrint('Dash0: no OTLP endpoint or auth token, telemetry disabled');
+      return;
+    }
+
+    // On the web, telemetry starts only after the visitor accepted it in the
+    // consent banner (localStorage key lckhd_consent). Native apps always
+    // return true.
+    if (!hasAnalyticsConsent()) {
+      diagnostics.recordBranch('no consent');
+      debugPrint('Dash0: no analytics consent, telemetry disabled');
       return;
     }
 

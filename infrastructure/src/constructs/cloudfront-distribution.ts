@@ -32,7 +32,7 @@ export interface CloudFrontDistributionConstructProps {
  * - Origin Access Control (OAC) for secure S3 access
  * - Optimized caching behaviors for Flutter web assets
  * - Security headers and HTTPS redirect policies
- * - Error pages configured for SPA routing (404 -> index.html)
+ * - Error pages configured for SPA routing (unknown paths return a real 404 via /404.html)
  * - Custom domain support with SSL certificate
  */
 export class CloudFrontDistributionConstruct extends Construct {
@@ -84,6 +84,12 @@ export class CloudFrontDistributionConstruct extends Construct {
         compress: true,
         allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
         cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD,
+        functionAssociations: [
+          {
+            function: this.createDirectoryIndexFunction(),
+            eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
+          },
+        ],
       },
       
       // Additional cache behaviors for different asset types
@@ -138,11 +144,16 @@ export class CloudFrontDistributionConstruct extends Construct {
   private createCacheBehaviors(cachingConfig: CachingConfig, s3Origin: cloudfront.IOrigin): Record<string, cloudfront.BehaviorOptions> {
     const behaviors: Record<string, cloudfront.BehaviorOptions> = {};
 
+    // Policies are created once and shared across behaviors
+    const staticPolicy = this.createStaticAssetsCachePolicy(cachingConfig);
+    const serviceWorkerPolicy = this.createServiceWorkerCachePolicy();
+    const manifestPolicy = this.createManifestCachePolicy(cachingConfig);
+
     // Static assets (JS, CSS, images, fonts) - long cache
     behaviors['/assets/*'] = {
       origin: s3Origin,
       viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-      cachePolicy: this.createStaticAssetsCachePolicy(cachingConfig),
+      cachePolicy: staticPolicy,
       compress: true,
       allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
       cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD,
@@ -152,7 +163,7 @@ export class CloudFrontDistributionConstruct extends Construct {
     behaviors['/flutter_service_worker.js'] = {
       origin: s3Origin,
       viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-      cachePolicy: this.createServiceWorkerCachePolicy(),
+      cachePolicy: serviceWorkerPolicy,
       compress: true,
       allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
       cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD,
@@ -162,11 +173,51 @@ export class CloudFrontDistributionConstruct extends Construct {
     behaviors['/manifest.json'] = {
       origin: s3Origin,
       viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-      cachePolicy: this.createManifestCachePolicy(cachingConfig),
+      cachePolicy: manifestPolicy,
       compress: true,
       allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
       cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD,
     };
+
+    // Flutter app is served under /app/ (landing page lives at the root)
+    behaviors['/app/assets/*'] = {
+      origin: s3Origin,
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      cachePolicy: staticPolicy,
+      compress: true,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+      cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD,
+    };
+
+    behaviors['/app/flutter_service_worker.js'] = {
+      origin: s3Origin,
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      cachePolicy: serviceWorkerPolicy,
+      compress: true,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+      cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD,
+    };
+
+    behaviors['/app/manifest.json'] = {
+      origin: s3Origin,
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      cachePolicy: manifestPolicy,
+      compress: true,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+      cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD,
+    };
+
+    // Crawler files: short cache so updates are picked up quickly
+    for (const crawlerFile of ['/robots.txt', '/sitemap.xml', '/llms.txt']) {
+      behaviors[crawlerFile] = {
+        origin: s3Origin,
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        cachePolicy: manifestPolicy,
+        compress: true,
+        allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+        cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD,
+      };
+    }
 
     return behaviors;
   }
@@ -175,22 +226,42 @@ export class CloudFrontDistributionConstruct extends Construct {
    * Creates error responses for SPA routing
    */
   private createErrorResponses(): cloudfront.ErrorResponse[] {
+    // The Flutter app uses hash routes, so no SPA fallback is needed.
+    // Unknown paths must return a real 404 so crawlers do not index soft-404s.
     return [
       {
-        // Handle 404 errors by serving index.html (SPA routing)
         httpStatus: 404,
-        responseHttpStatus: 200,
-        responsePagePath: '/index.html',
+        responseHttpStatus: 404,
+        responsePagePath: '/404.html',
         ttl: Duration.seconds(300),
       },
       {
-        // Handle 403 errors (S3 returns 403 for non-existent files)
+        // S3 returns 403 for non-existent keys when ListBucket is not granted
         httpStatus: 403,
-        responseHttpStatus: 200,
-        responsePagePath: '/index.html',
+        responseHttpStatus: 404,
+        responsePagePath: '/404.html',
         ttl: Duration.seconds(300),
       },
     ];
+  }
+
+  /**
+   * Viewer-request function mapping directory URLs (/app/, /privacy) to their index.html
+   */
+  private createDirectoryIndexFunction(): cloudfront.Function {
+    return new cloudfront.Function(this, 'DirectoryIndexFunction', {
+      comment: 'Rewrite directory URLs to index.html',
+      code: cloudfront.FunctionCode.fromInline(`function handler(event) {
+  var request = event.request;
+  var uri = request.uri;
+  if (uri.endsWith('/')) {
+    request.uri = uri + 'index.html';
+  } else if (uri.indexOf('.', uri.lastIndexOf('/')) === -1) {
+    request.uri = uri + '/index.html';
+  }
+  return request;
+}`),
+    });
   }
 
   /**
@@ -296,7 +367,7 @@ export class CloudFrontDistributionConstruct extends Construct {
       // Default source - restrict to self
       "default-src 'self'",
       
-      // Script sources - allow self and inline scripts (required for Flutter)
+      // Script sources - self covers external /consent.js; inline/eval required for Flutter
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:",
       
       // Style sources - allow self and inline styles (required for Flutter)
