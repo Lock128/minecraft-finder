@@ -12,14 +12,16 @@ void main() {
       List<OreLocation> results = const [],
       List<StructureLocation> structureResults = const [],
       bool isDarkMode = false,
+      double width = 400,
+      double height = 400,
     }) {
       return MaterialApp(
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: SizedBox(
-            width: 400,
-            height: 400,
+            width: width,
+            height: height,
             child: ResultsMapView(
               results: results,
               structureResults: structureResults,
@@ -170,6 +172,47 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(GestureDetector), findsWidgets);
+    });
+
+    testWidgets(
+        'shows tooltip without throwing when map is smaller than the tooltip',
+        (tester) async {
+      // Regression: clamp(0.0, maxWidth - 180) threw "Invalid argument(s)"
+      // when the map was narrower than 180px or shorter than 60px.
+      final ores = [
+        OreLocation(
+          x: 10,
+          y: -59,
+          z: 20,
+          chunkX: 0,
+          chunkZ: 1,
+          probability: 0.85,
+          oreType: OreType.diamond,
+        ),
+      ];
+
+      await tester.pumpWidget(buildTestWidget(
+        results: ores,
+        width: 150,
+        height: 80,
+      ));
+      await tester.pumpAndSettle();
+
+      final mapFinder = find.descendant(
+        of: find.byType(InteractiveViewer),
+        matching: find.byType(CustomPaint),
+      );
+      final mapSize = tester.getSize(mapFinder.first);
+      expect(mapSize.width, lessThan(180));
+      expect(mapSize.height, lessThan(60));
+
+      // A single ore is drawn at the map padding offset (40, 40).
+      await tester
+          .tapAt(tester.getTopLeft(mapFinder.first) + const Offset(40, 40));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('(10, -59, 20)'), findsOneWidget);
     });
   });
 }
