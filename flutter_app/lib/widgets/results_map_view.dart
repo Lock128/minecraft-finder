@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../models/ore_location.dart';
@@ -79,10 +81,14 @@ class _ResultsMapViewState extends State<ResultsMapView> {
                     ),
                     if (_tooltipText != null && _tooltipPosition != null)
                       Positioned(
-                        left: _tooltipPosition!.dx
-                            .clamp(0.0, constraints.maxWidth - 180),
-                        top: _tooltipPosition!.dy
-                            .clamp(0.0, constraints.maxHeight - 60),
+                        // Guard the upper bound: when the map area is smaller
+                        // than the tooltip (e.g. the browser window collapses
+                        // to 0 width), `clamp` would get an upper bound below
+                        // 0.0 and throw an ArgumentError.
+                        left: _tooltipPosition!.dx.clamp(
+                            0.0, math.max(0.0, constraints.maxWidth - 180)),
+                        top: _tooltipPosition!.dy.clamp(
+                            0.0, math.max(0.0, constraints.maxHeight - 60)),
                         child: _buildTooltip(),
                       ),
                   ],

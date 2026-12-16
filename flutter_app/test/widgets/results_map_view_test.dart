@@ -12,14 +12,16 @@ void main() {
       List<OreLocation> results = const [],
       List<StructureLocation> structureResults = const [],
       bool isDarkMode = false,
+      double width = 400,
+      double height = 400,
     }) {
       return MaterialApp(
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: SizedBox(
-            width: 400,
-            height: 400,
+            width: width,
+            height: height,
             child: ResultsMapView(
               results: results,
               structureResults: structureResults,
@@ -170,6 +172,80 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(GestureDetector), findsWidgets);
+    });
+
+    group('tiny or zero size (Dash0 "Invalid argument(s): 0.0")', () {
+      final ores = [
+        OreLocation(
+          x: 10,
+          y: -59,
+          z: 20,
+          chunkX: 0,
+          chunkZ: 1,
+          probability: 0.85,
+          oreType: OreType.diamond,
+        ),
+      ];
+
+      /// Taps the single ore dot so the tooltip is shown. With one result the
+      /// dot is drawn at the map padding offset (40, 40).
+      Future<void> showTooltip(WidgetTester tester) async {
+        final mapTopLeft = tester.getTopLeft(find.byType(InteractiveViewer));
+        await tester.tapAt(mapTopLeft + const Offset(40, 40));
+        await tester.pump();
+        expect(find.textContaining('(10, -59, 20)'), findsOneWidget);
+      }
+
+      /// Runs [body] while recording every error reported to FlutterError.
+      /// At tiny sizes the legend legitimately reports layout overflows, so
+      /// tests only fail on the clamp ArgumentError that crashed production.
+      Future<List<Object>> collectErrors(Future<void> Function() body) async {
+        final errors = <Object>[];
+        final previousOnError = FlutterError.onError;
+        FlutterError.onError = (details) => errors.add(details.exception);
+        try {
+          await body();
+        } finally {
+          FlutterError.onError = previousOnError;
+        }
+        return errors;
+      }
+
+      for (final size in const [Size(0, 0), Size(1, 1), Size(100, 50)]) {
+        testWidgets(
+            'keeps tooltip without throwing when resized to '
+            '${size.width}x${size.height}', (tester) async {
+          await tester.pumpWidget(buildTestWidget(results: ores));
+          await tester.pumpAndSettle();
+          await showTooltip(tester);
+
+          final errors = await collectErrors(() async {
+            await tester.pumpWidget(buildTestWidget(
+              results: ores,
+              width: size.width,
+              height: size.height,
+            ));
+            await tester.pump();
+          });
+
+          expect(errors.whereType<ArgumentError>(), isEmpty);
+          expect(find.byType(ResultsMapView), findsOneWidget);
+        });
+      }
+
+      testWidgets('builds without throwing at zero size', (tester) async {
+        final errors = await collectErrors(() async {
+          await tester.pumpWidget(buildTestWidget(
+            results: ores,
+            width: 0,
+            height: 0,
+          ));
+          await tester.pump();
+        });
+
+        expect(errors.whereType<ArgumentError>(), isEmpty);
+        expect(find.byType(ResultsMapView), findsOneWidget);
+      });
     });
   });
 }
