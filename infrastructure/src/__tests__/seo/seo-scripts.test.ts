@@ -6,7 +6,6 @@ import { execFileSync } from 'child_process';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 // Loaded by path (not imported) because scripts/ is outside this project's tsc rootDir.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { renderMarkdown, privacyPage, main: assemble } = require(path.join(ROOT, 'scripts', 'seo', 'assemble-site')) as {
   renderMarkdown: (md: string) => string;
   privacyPage: (md: string) => string;
